@@ -34,54 +34,61 @@
                autocomplete="off" spellcheck="false" aria-label="Search mail">
         <button id="btn-clear-search" class="cm-search-clear" type="button" title="Clear search" hidden>×</button>
       </div>
+      <button id="btn-ask" class="cm-icon-btn cm-ask-btn" type="button" title="Ask Cmail (AI)" data-icon="sparkle"></button>
       <button id="btn-refresh" class="cm-icon-btn" type="button" title="Refresh" data-icon="refresh"></button>
     </header>
 
     <!-- For you — the personalized feed (default tab) -->
     <section id="feed-view" class="cm-view" hidden>
       <div class="cm-feed-head">
-        <span class="cm-feed-title">
-          <span class="cm-feed-spark" data-icon="sparkle" aria-hidden="true"></span>For you
-        </span>
-        <span id="feed-sub" class="cm-feed-sub"></span>
+        <div class="cm-feed-heading">
+          <span id="feed-title" class="cm-feed-title">
+            <span class="cm-feed-spark" data-icon="sparkle" aria-hidden="true"></span><span id="feed-title-text">For you</span>
+          </span>
+          <span id="feed-sub" class="cm-feed-sub"></span>
+        </div>
         <span class="spacer"></span>
         <span id="feed-status" class="statusline"></span>
-        <div class="cm-feed-controls">
-          <div id="feed-filter" class="seg cm-feed-seg" role="group" aria-label="Which mail to show">
-            <button type="button" class="seg-item is-active" data-filter="all"
-              title="Read and unread mail">All</button>
-            <button type="button" class="seg-item" data-filter="unread"
-              title="Only unread mail">Unread</button>
-          </div>
-          <div id="feed-viewmode" class="seg cm-feed-seg" role="group" aria-label="Feed layout">
-            <button type="button" class="seg-item cm-feed-view-btn is-active" data-view="grid"
-              title="Grid view" aria-label="Grid view" data-icon="viewGrid"></button>
-            <button type="button" class="seg-item cm-feed-view-btn" data-view="rows"
-              title="Row view" aria-label="Row view" data-icon="viewRows"></button>
-            <button type="button" class="seg-item cm-feed-view-btn" data-view="columns"
-              title="Column view" aria-label="Column view" data-icon="viewCols"></button>
-          </div>
-        </div>
-        <button id="feed-refresh" class="cm-icon-btn cm-icon-btn-sm" type="button" title="Refresh feed" data-icon="refresh"></button>
+        <button id="feed-refresh" class="cm-icon-btn cm-icon-btn-sm" type="button" title="Refresh" data-icon="refresh"></button>
         <button id="feed-tune" class="cm-icon-btn cm-icon-btn-sm" type="button" title="Tune your feed" data-icon="sliders"></button>
+      </div>
+      <div id="feed-tabs" class="cm-feed-tabs" hidden>
+        <button type="button" class="cm-feed-tab is-active" data-lens="foryou">For you</button>
+        <button type="button" class="cm-feed-tab" data-lens="continue">Continue reading</button>
+        <button type="button" class="cm-feed-tab" data-lens="saved">Saved</button>
+      </div>
+      <div class="cm-feed-new-wrap">
+        <button id="feed-new" class="cm-new-pill" type="button" hidden></button>
       </div>
       <div id="feed-scroll" class="cm-feed-scroll">
         <div id="feed-onboard" class="cm-onboard" hidden>
-          <div class="cm-onboard-spark" data-icon="sparkle" aria-hidden="true"></div>
-          <h2 class="cm-onboard-title">What do you want to see?</h2>
-          <p class="cm-onboard-text">
-            Tell Cmail what you care about and it pulls the best of your inbox into one feed.
-            It also learns from what you open, star and reply to — so it gets sharper as you use it.
-          </p>
-          <textarea id="feed-interests" class="textarea cm-onboard-input" rows="3" spellcheck="false"
-            placeholder="e.g. Real mail from people, school and club updates, package deliveries, anything about the boat — skip receipts, promos and newsletters I never open."></textarea>
-          <div class="btn-row">
-            <button id="feed-build" class="btn btn-primary" type="button">Build my feed</button>
-            <button id="feed-skip" class="btn btn-ghost" type="button">Skip — use my reading habits</button>
+          <div id="feed-onboard-intro">
+            <div class="cm-onboard-spark" data-icon="sparkle" aria-hidden="true"></div>
+            <h2 class="cm-onboard-title">Let’s make email feel lighter</h2>
+            <p class="cm-onboard-text">
+              Cmail separates people who need you, things worth reading, and receipts you may need later.
+              Nothing is deleted or archived while it sorts.
+            </p>
+            <textarea id="feed-interests" class="textarea cm-onboard-input" rows="3" spellcheck="false"
+              placeholder="Optional: design, local AI, church and club news, deliveries — skip promos and cold pitches."></textarea>
+            <div class="btn-row">
+              <button id="feed-build" class="btn btn-primary" type="button">Build my feed</button>
+              <button id="feed-skip" class="btn btn-ghost" type="button">Skip for now</button>
+            </div>
+          </div>
+          <div id="feed-sender-setup" hidden>
+            <h2 class="cm-onboard-title">Teach Cmail about your senders</h2>
+            <p class="cm-onboard-text">Choose where these belong. You can change any sender later from its card.</p>
+            <div id="feed-sender-rows" class="cm-sender-setup"></div>
+            <div class="btn-row">
+              <button id="feed-setup-done" class="btn btn-primary" type="button">Done</button>
+              <button id="feed-setup-skip" class="btn btn-ghost" type="button">I’ll do this later</button>
+            </div>
           </div>
           <div id="feed-onboard-status" class="statusline"></div>
         </div>
         <div id="feed-grid" class="cm-feed-grid"></div>
+        <div id="feed-end" class="cm-feed-end" hidden></div>
       </div>
     </section>
 
@@ -125,6 +132,7 @@
             <h1 id="thread-subject" class="cm-th-subject"></h1>
             <span id="msg-chips" class="cm-chips" hidden></span>
           </div>
+          <div id="thread-ai" class="cm-ai-brief" hidden></div>
           <div id="thread-messages"></div>
         </div>
         <div class="cm-reply-row">
@@ -133,6 +141,13 @@
           </button>
           <button id="btn-forward" class="cm-pill" type="button">
             <span class="cm-pill-ic" data-icon="forward" aria-hidden="true"></span>Forward
+          </button>
+          <span class="spacer"></span>
+          <button id="btn-later" class="cm-pill" type="button" title="Set aside and return to it later">
+            <span class="cm-pill-ic" data-icon="clock" aria-hidden="true"></span>Reply later
+          </button>
+          <button id="btn-waiting" class="cm-pill" type="button" title="Track this until they answer">
+            <span class="cm-pill-ic" data-icon="bell" aria-hidden="true"></span>Waiting for
           </button>
         </div>
       </div>
@@ -157,6 +172,22 @@
       <input id="compose-subject" class="cm-compose-input" placeholder="Subject" autocomplete="off">
     </div>
     <textarea id="compose-body" class="cm-compose-textarea" placeholder="Write a message…" spellcheck="false"></textarea>
+    <div id="compose-ai" class="cm-compose-ai" hidden>
+      <div class="cm-compose-ai-head">
+        <span class="cm-ai-label" data-icon="sparkle">AI drafts</span>
+        <span class="spacer"></span>
+        <button id="compose-ai-refresh" class="btn btn-ghost btn-sm" type="button">Regenerate</button>
+      </div>
+      <div id="compose-suggestions" class="cm-suggestions"></div>
+      <div id="compose-refine" class="cm-refine" hidden>
+        <span class="faint">Refine:</span>
+        <button type="button" class="btn btn-sm" data-refine="shorter">Shorter</button>
+        <button type="button" class="btn btn-sm" data-refine="warmer">Warmer</button>
+        <button type="button" class="btn btn-sm" data-refine="direct">More direct</button>
+        <button type="button" class="btn btn-sm" data-refine="bullets">Bullets</button>
+      </div>
+      <div id="compose-ai-status" class="statusline"></div>
+    </div>
     <div id="compose-confirm" class="cm-compose-confirm" hidden>
       Discard this draft?
       <span class="spacer"></span>
@@ -286,21 +317,39 @@
   </div>
 </div>
 
-<!-- Tune the For you feed — interests, model, muted senders, feed data -->
+<!-- Tune Cmail — interests, model, privacy, sender routing, feed data -->
 <div id="feed-tune-modal" class="overlay" hidden>
-  <div class="modal">
-    <div class="modal-head">Tune your feed <button class="modal-close" id="feed-tune-close">×</button></div>
+  <div class="modal cm-tune-modal">
+    <div class="modal-head">Tune Cmail <button class="modal-close" id="feed-tune-close">×</button></div>
     <div class="modal-body">
       <div class="field">
         <label class="label" for="feed-interests-modal">What should Cmail look for?</label>
         <textarea id="feed-interests-modal" class="textarea" rows="4" spellcheck="false"
           placeholder="e.g. Real mail from people, deliveries, news I actually read — skip receipts and promos."></textarea>
-        <div class="hint">Changing this re-ranks the feed — Cmail re-reads the mail it already ranked with your new interests.</div>
+        <div class="hint">Changing this re-sorts every destination — Cmail re-reads the mail it already sorted with your new interests.</div>
       </div>
       <div class="field">
         <label class="label" for="feed-model">Model</label>
         <select id="feed-model" class="select"></select>
         <div class="hint">Cmail picks your highlights and writes the summaries with this model.</div>
+      </div>
+      <div class="field">
+        <label class="checkbox"><input id="feed-images" type="checkbox"> Show images in newsletters and rich email</label>
+        <div class="hint">Remote images can tell a sender that you opened their mail. Leave this off for privacy.</div>
+      </div>
+      <div class="field">
+        <label class="label">Sender routing</label>
+        <div id="feed-routes" class="cm-route-list"></div>
+        <div class="hint">Your routing choices override AI. Mute a sender to keep them out of every feed.</div>
+      </div>
+      <div class="field">
+        <label class="checkbox"><input id="feed-images" type="checkbox"> Show images in newsletters and rich email</label>
+        <div class="hint">Remote images can tell a sender that you opened their mail. Leave this off for privacy.</div>
+      </div>
+      <div class="field">
+        <label class="label">Sender routing</label>
+        <div id="feed-routes" class="cm-route-list"></div>
+        <div class="hint">Your routing choices override AI. Mute a sender to keep them out of every feed.</div>
       </div>
       <div class="field">
         <label class="label">Muted senders</label>
@@ -328,9 +377,39 @@
   </div>
 </div>
 
-<div id="cm-toast" class="cm-toast" hidden></div>
+<!-- Ask Cmail — answers grounded in your actual mail, with sources -->
+<div id="ask-modal" class="overlay" hidden>
+  <div class="modal cm-ask-modal">
+    <div class="modal-head">
+      <span class="cm-ai-label" data-icon="sparkle">Ask Cmail</span>
+      <button class="modal-close" id="ask-close">×</button>
+    </div>
+    <div class="modal-body">
+      <form id="ask-form" class="cm-ask-form">
+        <input id="ask-input" class="input" autocomplete="off" spellcheck="false"
+          placeholder="Ask about your email…" aria-label="Ask about your email">
+        <button id="ask-submit" class="btn btn-primary" type="submit">Ask</button>
+      </form>
+      <div id="ask-starters" class="cm-ask-starters">
+        <button type="button" class="chip" data-ask="What do I still owe people this week?">What do I owe people?</button>
+        <button type="button" class="chip" data-ask="What packages or deliveries are coming soon?">Deliveries</button>
+        <button type="button" class="chip" data-ask="Summarize the new mail from customers">Customer mail</button>
+        <button type="button" class="chip" data-ask="What did I promise to do?">My promises</button>
+      </div>
+      <div id="ask-status" class="statusline"></div>
+      <div id="ask-answer" class="cm-ask-answer" hidden></div>
+      <div id="ask-sources" class="cm-ask-sources" hidden></div>
+    </div>
+  </div>
+</div>
+
+<div id="cm-toast" class="cm-toast" hidden>
+  <span id="cm-toast-text"></span>
+  <button id="cm-toast-action" class="cm-toast-action" type="button" hidden></button>
+</div>
 
 <script src="main.js"></script>
+<script src="assistant.js"></script>
 <script src="feed.js"></script>
 </body>
 </html>

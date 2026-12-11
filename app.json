@@ -1,10 +1,18 @@
 {
   "id": "com.cmail.app",
   "name": "Cmail",
-  "version": "0.6.1",
-  "description": "Read, send, star, archive, and trash mail from your own Gmail account.",
+  "version": "0.7.0",
+  "description": "A calmer Gmail: a selective reading feed, a focused Now, Paper Trail, and AI that helps you reply.",
   "icon": "icon.svg",
-  "capabilities": ["hostHttp", "secrets", "openExternal", "clipboardRead", "clipboardWrite", "drive", "sqlite", "chatApi"],
+  "capabilities": ["hostHttp", "secrets", "openExternal", "clipboardRead", "clipboardWrite", "drive", "sqlite", "chatApi", "notifications", "background"],
+  "backgroundTasks": [
+    {
+      "id": "followups",
+      "name": "Follow-up reminders",
+      "description": "Checks Reply later and Waiting for items and reminds you when they are due.",
+      "trigger": { "type": "interval", "minutes": 60 }
+    }
+  ],
   "httpAllowlist": ["gmail.googleapis.com", "oauth2.googleapis.com", "raw.githubusercontent.com", "api.github.com"],
   "openExternalAllowlist": ["accounts.google.com", "github.com"],
   "scopedDataKeys": ["cmail.state"]

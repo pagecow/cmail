@@ -465,6 +465,14 @@ const ICON_PATHS = {
     '<rect x="3.8" y="13.6" width="16.4" height="5.4" rx="1.7"/>',
   viewCols: '<rect x="3.8" y="4.2" width="6.4" height="15.6" rx="1.7"/>' +
     '<rect x="13.8" y="4.2" width="6.4" height="15.6" rx="1.7"/>',
+  clock: '<circle cx="12" cy="12" r="8.7"/><path d="M12 7.2v5l3.3 2"/>',
+  bell: '<path d="M6 16.2h12l-1.4-2.2V10a4.6 4.6 0 0 0-9.2 0v4z"/><path d="M10.2 19a2 2 0 0 0 3.6 0"/>',
+  receipt: '<path d="M6 3.8h12v16.4l-2-1.3-2 1.3-2-1.3-2 1.3-2-1.3z"/><path d="M9 8h6M9 11.5h6M9 15h4"/>',
+  check: '<path d="M5 12.5l4.2 4.2L19 7"/>',
+  more: '<circle cx="5.5" cy="12" r="1.5" fill="currentColor" stroke="none"/><circle cx="12" cy="12" r="1.5" fill="currentColor" stroke="none"/><circle cx="18.5" cy="12" r="1.5" fill="currentColor" stroke="none"/>',
+  newspaper: '<path d="M5 4.5h14v15H5z"/><path d="M8 8h8M8 11.5h8M8 15h5"/>',
+  route: '<circle cx="6" cy="6" r="2.2"/><circle cx="18" cy="18" r="2.2"/><path d="M8 6h4a4 4 0 0 1 4 4v6"/><path d="M14 13l2 3 2-3"/>',
+  copy: '<rect x="8" y="8" width="11" height="11" rx="1.5"/><path d="M16 8V5.8A1.8 1.8 0 0 0 14.2 4H5.8A1.8 1.8 0 0 0 4 5.8v8.4A1.8 1.8 0 0 0 5.8 16H8"/>',
 };
 
 function svgIcon(name) {
@@ -723,6 +731,8 @@ let composeThreadId = null;
 let composeReferences = null;
 let sendAnyway = false;      // set once the user confirms an empty-body send
 let returnToFeed = false;    // a conversation opened FROM the feed goes back there
+let composeSuggestionToken = 0;
+let composeContext = null;
 
 /* ---------------- account + folders ---------------- */
 
@@ -770,9 +780,34 @@ function safeColor(c) {
 function renderFolders() {
   const el = $('folder-list');
   el.innerHTML = '';
-  // The feed is a nav destination of its own: while it is showing, no folder
-  // stays highlighted — the folder is remembered, not selected.
   const feedActive = !!(window.CFeed && window.CFeed.isActive());
+  const feedMode = window.CFeed && window.CFeed.currentMode ? window.CFeed.currentMode() : 'foryou';
+  const counts = window.CFeed && window.CFeed.counts ? window.CFeed.counts() : { now: 0, later: 0, waiting: 0 };
+
+  const addSpecial = (mode, name, iconName, count, title) => {
+    const b = document.createElement('button');
+    b.type = 'button';
+    b.className = 'cm-nav-item' + (feedActive && feedMode === mode ? ' is-selected' : '');
+    b.title = title || name;
+    b.innerHTML = '<span class="cm-nav-icon">' + svgIcon(iconName) + '</span>' +
+      '<span class="cm-nav-label truncate"></span><span class="cm-nav-count"></span>';
+    b.querySelector('.cm-nav-label').textContent = name;
+    if (count > 0) b.querySelector('.cm-nav-count').textContent = count > 99 ? '99+' : String(count);
+    b.onclick = () => { if (window.CFeed) window.CFeed.open(mode); };
+    el.appendChild(b);
+  };
+
+  addSpecial('foryou', 'For you', 'sparkle', 0, 'Newsletters and the mail worth reading');
+  addSpecial('now', 'Now', 'inbox', counts.now, 'People and follow-ups that need your attention');
+  addSpecial('trail', 'Paper Trail', 'receipt', 0, 'Receipts, deliveries, codes and other useful records');
+  addSpecial('later', 'Reply later', 'clock', counts.later, 'Mail you set aside to answer');
+  addSpecial('waiting', 'Waiting for', 'bell', counts.waiting, 'Replies you are waiting on');
+
+  const sep = document.createElement('div');
+  sep.className = 'cm-nav-sep';
+  sep.textContent = 'Mail';
+  el.appendChild(sep);
+
   const add = (id, name, iconName, color) => {
     const b = document.createElement('button');
     b.type = 'button';
@@ -791,26 +826,11 @@ function renderFolders() {
     b.onclick = () => selectFolder(id);
     el.appendChild(b);
   };
-  // For you — the personalized feed, above the folders and the default tab.
-  const feed = document.createElement('button');
-  feed.type = 'button';
-  feed.className = 'cm-nav-item cm-nav-feed' +
-    (window.CFeed && window.CFeed.isActive() ? ' is-selected' : '');
-  feed.title = 'Your feed: the mail Cmail thinks you want to see';
-  feed.innerHTML = '<span class="cm-nav-icon">' + svgIcon('sparkle') + '</span>' +
-    '<span class="cm-nav-label truncate">For you</span><span class="cm-nav-count"></span>';
-  const feedCount = window.CFeed ? window.CFeed.navCount() : 0;
-  if (feedCount > 0) {
-    feed.querySelector('.cm-nav-count').textContent = feedCount > 99 ? '99+' : String(feedCount);
-  }
-  feed.onclick = () => { if (window.CFeed) window.CFeed.open(); };
-  el.appendChild(feed);
-
   for (const f of SYSTEM_FOLDERS) add(f.id, f.name, FOLDER_ICONS[f.id] || 'mail', null);
-  const sep = document.createElement('div');
-  sep.className = 'cm-nav-sep';
-  sep.textContent = 'Labels';
-  el.appendChild(sep);
+  const labelSep = document.createElement('div');
+  labelSep.className = 'cm-nav-sep';
+  labelSep.textContent = 'Labels';
+  el.appendChild(labelSep);
   if (hasRefresh) {
     const create = document.createElement('button');
     create.type = 'button';
@@ -833,7 +853,8 @@ function showList() {
   // A conversation opened from the For you feed returns to the feed, not the list.
   if (returnToFeed && window.CFeed) {
     returnToFeed = false;
-    window.CFeed.open();
+    const mode = typeof window.CFeed.currentMode === 'function' ? window.CFeed.currentMode() : 'foryou';
+    window.CFeed.open(mode);
     return;
   }
   if (readTimer) { clearTimeout(readTimer); readTimer = null; }
@@ -1145,6 +1166,7 @@ async function openThread(threadId) {
     scheduleMarkRead();
     // Opening a conversation is the feed's strongest "I care about this" signal.
     if (window.CFeed) window.CFeed.recordOpen(threadId, currentThread.messages);
+    renderThreadAI(threadId);
   } catch (e) {
     showThreadPlaceholder('Could not open conversation', e.message);
   }
@@ -1339,6 +1361,136 @@ function buildThreadMessage(m) {
   return el;
 }
 
+function threadAIMessages() {
+  if (!currentThread) return [];
+  return currentThread.messages.map((m) => {
+    const from = parseFrom(getHeader(m.payload, 'From'));
+    let text = '';
+    try {
+      const body = getMessageBody(m);
+      text = body.kind === 'html' ? htmlToText(body.content) : body.content;
+    } catch (e) { text = m.snippet || ''; }
+    return {
+      id: m.id,
+      from,
+      date: fullDate(getHeader(m.payload, 'Date')) || '',
+      text: String(text || m.snippet || ''),
+    };
+  });
+}
+
+async function renderThreadAI(threadId) {
+  const el = $('thread-ai');
+  if (!el) return;
+  el.hidden = false;
+  el.innerHTML = '<div class="cm-ai-brief-head"><span data-icon="sparkle"></span><span>Reading the conversation…</span>' +
+    '<span class="spinner"></span></div>';
+  paintIcons(el);
+  if (!window.CmailAI) { el.hidden = true; return; }
+  try {
+    const insight = await window.CmailAI.threadInsight({
+      threadId: threadId || (currentThread && currentThread.id),
+      subject: threadSubject(),
+      messages: threadAIMessages(),
+    });
+    if (!currentThread || currentThread.id !== threadId) return;
+    el.innerHTML = '';
+    const head = document.createElement('div');
+    head.className = 'cm-ai-brief-head';
+    head.innerHTML = '<span data-icon="sparkle"></span><span>Cmail’s read</span>';
+    paintIcons(head);
+    el.appendChild(head);
+    if (insight.summary) {
+      const p = document.createElement('p');
+      p.className = 'cm-ai-summary';
+      p.textContent = insight.summary;
+      el.appendChild(p);
+    }
+    if (insight.action || insight.due) {
+      const action = document.createElement('div');
+      action.className = 'cm-ai-action';
+      const text = document.createElement('span');
+      text.textContent = (insight.needsReply ? 'Next: ' : '') + (insight.action || 'No action needed.') +
+        (insight.due ? ' · Due ' + gmailDate(insight.due + 'T12:00:00') : '');
+      action.appendChild(text);
+      el.appendChild(action);
+    }
+    if (insight.questions.length) {
+      const q = document.createElement('div');
+      q.className = 'cm-ai-questions';
+      q.textContent = 'Unanswered: ' + insight.questions.join(' · ');
+      el.appendChild(q);
+    }
+    const row = document.createElement('div');
+    row.className = 'cm-ai-actions';
+    const draft = document.createElement('button');
+    draft.type = 'button';
+    draft.className = 'btn btn-sm btn-primary';
+    draft.textContent = insight.needsReply ? 'Draft a reply' : 'Reply with AI';
+    draft.onclick = () => { if (currentMessage) openCompose('reply', currentMessage); };
+    row.appendChild(draft);
+    const later = document.createElement('button');
+    later.type = 'button';
+    later.className = 'btn btn-sm';
+    later.textContent = 'Reply later';
+    later.onclick = () => saveCurrentFollowup('later');
+    row.appendChild(later);
+    if (insight.needsReply) {
+      const waiting = document.createElement('button');
+      waiting.type = 'button';
+      waiting.className = 'btn btn-sm';
+      waiting.textContent = 'Track their reply';
+      waiting.onclick = () => saveCurrentFollowup('waiting');
+      row.appendChild(waiting);
+    }
+    el.appendChild(row);
+  } catch (e) {
+    if (!currentThread || currentThread.id !== threadId) return;
+    el.innerHTML = '<div class="cm-ai-brief-head"><span data-icon="sparkle"></span><span>Cmail’s read</span></div>';
+    paintIcons(el);
+    const p = document.createElement('p');
+    p.className = 'cm-ai-summary muted';
+    p.textContent = 'AI couldn’t read this thread right now.';
+    const retry = document.createElement('button');
+    retry.type = 'button';
+    retry.className = 'btn btn-sm';
+    retry.textContent = 'Try again';
+    retry.onclick = () => {
+      if (window.CmailAI) window.CmailAI.clearInsightCache();
+      renderThreadAI(threadId);
+    };
+    el.appendChild(p);
+    el.appendChild(retry);
+  }
+}
+
+async function saveCurrentFollowup(kind) {
+  if (!currentThread || !currentMessage || !window.CFeed || !window.CFeed.saveFollowup) return;
+  const latest = currentMessage;
+  const from = parseFrom(getHeader(latest.payload, 'From'));
+  const subject = threadSubject();
+  const days = kind === 'later' ? 1 : 3;
+  const due = new Date();
+  due.setDate(due.getDate() + days);
+  due.setHours(9, 0, 0, 0);
+  try {
+    await window.CFeed.saveFollowup({
+      kind: kind === 'later' ? 'later' : 'waiting',
+      thread_id: currentThread.threadId || currentThread.id,
+      msg_id: latest.id,
+      sender: from.name || from.email,
+      email: from.email,
+      subject,
+      snippet: latest.snippet || '',
+      date_ms: Number(latest.internalDate || Date.now()),
+      due_at: due.getTime(),
+    });
+    showToast(kind === 'later' ? 'Set aside for tomorrow morning' : 'Tracking their reply for 3 days');
+  } catch (e) {
+    showToast('Could not save that follow-up: ' + e.message, true);
+  }
+}
+
 function setStatus(id, text, kind) {
   const el = $(id);
   if (!el) return;
@@ -1349,15 +1501,24 @@ function setStatus(id, text, kind) {
 /* Gmail's bottom-left toast. The statuslines live inside the list view, so
    actions taken from the conversation view need their own feedback. */
 let toastTimer = null;
+let toastAction = null;
 
-function showToast(text, isError) {
+function showToast(text, isError, actionLabel, onAction) {
   const el = $('cm-toast');
   if (!el) return;
-  el.textContent = text;
+  const textEl = $('cm-toast-text');
+  const btn = $('cm-toast-action');
+  if (textEl) textEl.textContent = text;
+  else el.textContent = text;
   el.classList.toggle('is-error', !!isError);
+  toastAction = typeof onAction === 'function' ? onAction : null;
+  if (btn) {
+    btn.hidden = !toastAction;
+    btn.textContent = actionLabel || 'Undo';
+  }
   el.hidden = false;
   if (toastTimer) clearTimeout(toastTimer);
-  toastTimer = setTimeout(() => { el.hidden = true; toastTimer = null; }, 4200);
+  toastTimer = setTimeout(() => { el.hidden = true; toastTimer = null; toastAction = null; }, 5200);
 }
 
 /* ---------------- actions (thread level, like Gmail) ---------------- */
@@ -1708,7 +1869,7 @@ const UPDATE_REPO = 'pagecow/cmail';
 const UPDATE_APP_JSON_URL = 'https://raw.githubusercontent.com/' + UPDATE_REPO + '/main/app.json';
 const UPDATE_RELEASE_API_URL = 'https://api.github.com/repos/' + UPDATE_REPO + '/releases/latest';
 const UPDATE_RELEASES_PAGE = 'https://github.com/' + UPDATE_REPO + '/releases';
-const APP_VERSION = '0.6.1';   // fallback only — the manifest is the source of truth
+const APP_VERSION = '0.7.0';   // fallback only — the manifest is the source of truth
 
 /* "1.2.3" / "v1.2.3" → [1, 2, 3]; null when there is no leading number. */
 function parseVersion(v) {
@@ -1819,6 +1980,137 @@ function clearComposeFields() {
   composeReferences = null;
   composeMode = 'new';
   sendAnyway = false;
+  composeSuggestionToken++;
+  composeContext = null;
+  if ($('compose-ai')) $('compose-ai').hidden = true;
+  if ($('compose-suggestions')) $('compose-suggestions').innerHTML = '';
+  if ($('compose-ai-status')) $('compose-ai-status').textContent = '';
+  if ($('compose-refine')) $('compose-refine').hidden = true;
+}
+
+function resetComposeAI() {
+  composeSuggestionToken++;
+  composeContext = null;
+  if ($('compose-ai')) $('compose-ai').hidden = true;
+  if ($('compose-suggestions')) $('compose-suggestions').innerHTML = '';
+  if ($('compose-ai-status')) $('compose-ai-status').textContent = '';
+  if ($('compose-refine')) $('compose-refine').hidden = true;
+}
+
+async function composeMessageContext(m) {
+  if (currentThread && currentThread.messages && currentThread.messages.length &&
+      (!m || !m.id || currentThread.messages.some((x) => x.id === m.id))) {
+    return { subject: threadSubject(), messages: threadAIMessages() };
+  }
+  const threadId = (m && (m.threadId || m.thread_id)) || null;
+  if (threadId) {
+    try {
+      const t = await gmailRequest('threads/' + encodeURIComponent(threadId) + '?format=full');
+      const msgs = (t.messages || []).slice().sort((a, b) =>
+        Number(a.internalDate || 0) - Number(b.internalDate || 0));
+      return {
+        subject: getHeader((msgs[msgs.length - 1] || {}).payload, 'Subject') || '',
+        messages: msgs.map((x) => ({
+          id: x.id,
+          from: parseFrom(getHeader(x.payload, 'From')),
+          date: fullDate(getHeader(x.payload, 'Date')),
+          text: window.CmailAI ? window.CmailAI.bodyOf(x) : (x.snippet || ''),
+        })),
+      };
+    } catch (e) { /* fall through to the one message */ }
+  }
+  return {
+    subject: getHeader(m && m.payload, 'Subject') || '',
+    messages: [{
+      id: m && m.id,
+      from: parseFrom(getHeader(m && m.payload, 'From')),
+      date: fullDate(getHeader(m && m.payload, 'Date')),
+      text: window.CmailAI && m ? window.CmailAI.bodyOf(m) : (m && m.snippet) || '',
+    }],
+  };
+}
+
+async function loadComposeSuggestions(m) {
+  const box = $('compose-ai');
+  if (!box || !window.CmailAI) return;
+  box.hidden = false;
+  $('compose-refine').hidden = true;
+  $('compose-suggestions').innerHTML = '';
+  $('compose-ai-status').textContent = 'Writing a few ways to reply…';
+  const token = ++composeSuggestionToken;
+  try {
+    const context = await composeMessageContext(m);
+    if (token !== composeSuggestionToken) return;
+    composeContext = context;
+    const suggestions = await window.CmailAI.suggestReplies(context);
+    if (token !== composeSuggestionToken) return;
+    $('compose-ai-status').textContent = '';
+    renderComposeSuggestions(suggestions);
+  } catch (e) {
+    if (token !== composeSuggestionToken) return;
+    $('compose-ai-status').textContent = 'AI drafts are unavailable — write your own reply, or try again.';
+  }
+}
+
+function renderComposeSuggestions(suggestions) {
+  const wrap = $('compose-suggestions');
+  wrap.innerHTML = '';
+  if (!suggestions.length) {
+    $('compose-ai-status').textContent = 'No draft suggestions this time.';
+    return;
+  }
+  for (const s of suggestions) {
+    const btn = document.createElement('button');
+    btn.type = 'button';
+    btn.className = 'cm-suggestion';
+    const label = document.createElement('span');
+    label.className = 'cm-suggestion-label';
+    label.textContent = s.label;
+    const preview = document.createElement('span');
+    preview.className = 'cm-suggestion-preview';
+    preview.textContent = s.body;
+    btn.appendChild(label);
+    btn.appendChild(preview);
+    btn.onclick = () => {
+      $('compose-body').value = s.body;
+      $('compose-body').focus();
+      $('compose-refine').hidden = false;
+      $('compose-suggestions').querySelectorAll('.cm-suggestion').forEach((x) =>
+        x.classList.toggle('is-selected', x === btn));
+    };
+    wrap.appendChild(btn);
+  }
+  $('compose-refine').hidden = !$('compose-body').value.trim();
+}
+
+async function refineCompose(mode) {
+  const bodyEl = $('compose-body');
+  const body = bodyEl.value.trim();
+  if (!body) {
+    $('compose-ai-status').textContent = 'Write or choose a draft first.';
+    return;
+  }
+  const buttons = Array.from(document.querySelectorAll('#compose-refine [data-refine]'));
+  buttons.forEach((b) => { b.disabled = true; });
+  $('compose-ai-status').textContent = 'Refining your draft…';
+  const before = bodyEl.value;
+  try {
+    const contextText = composeContext
+      ? composeContext.messages.map((m) => (m.from.name || m.from.email) + ': ' + m.text).join('\n').slice(-2400)
+      : '';
+    const next = await window.CmailAI.refineDraft({
+      mode,
+      body: before,
+      context: contextText,
+    });
+    bodyEl.value = next;
+    $('compose-ai-status').textContent = '';
+    showToast('Draft updated', false, 'Undo', () => { bodyEl.value = before; });
+  } catch (e) {
+    $('compose-ai-status').textContent = 'Could not refine the draft — try again.';
+  } finally {
+    buttons.forEach((b) => { b.disabled = false; });
+  }
 }
 
 function openCompose(mode, m) {
@@ -1832,6 +2124,7 @@ function openCompose(mode, m) {
   composeMode = mode || 'new';
   composeThreadId = null;
   composeReferences = null;
+  resetComposeAI();
 
   if ((composeMode === 'reply' || composeMode === 'forward') && m) {
     const from = parseFrom(getHeader(m.payload, 'From'));
@@ -1860,6 +2153,7 @@ function openCompose(mode, m) {
     $('compose-title').textContent = 'New message';
     setTimeout(() => $('compose-to').focus(), 0);
   }
+  if (composeMode === 'reply' && m) loadComposeSuggestions(m);
 }
 
 function closeCompose(force) {
@@ -1931,6 +2225,20 @@ async function sendMail() {
     await gmailRequest('messages/send', { method: 'POST', body: payload });
     if (window.CFeed && sentMode === 'reply' && sentThreadId) {
       window.CFeed.recordReply(sentThreadId, to);
+      // A question in your reply is a natural follow-up. Anything else stays
+      // out of Waiting for unless you explicitly choose to track it.
+      if (body.indexOf('?') !== -1 && window.CFeed.recordSentReply) {
+        const from = parseFrom(to);
+        window.CFeed.recordSentReply({
+          thread_id: sentThreadId,
+          sender: from.name || from.email,
+          email: from.email,
+          subject,
+          snippet: body.slice(0, 240),
+          date_ms: Date.now(),
+          due_at: Date.now() + 3 * 24 * 60 * 60 * 1000,
+        });
+      }
     }
     closeCompose(true);
     if (sentMode === 'reply' && sentThreadId && threadOpen() && currentThread.id === sentThreadId) {
@@ -1976,6 +2284,76 @@ async function saveSettings() {
   setStatus('settings-status', 'Settings saved.', 'ok');
 }
 
+/* ---------------- Ask Cmail ---------------- */
+
+function openAsk(question) {
+  const modal = $('ask-modal');
+  if (!modal) return;
+  modal.hidden = false;
+  const input = $('ask-input');
+  if (question) input.value = question;
+  setTimeout(() => { input.focus(); input.select(); }, 0);
+}
+
+function closeAsk() {
+  const modal = $('ask-modal');
+  if (modal) modal.hidden = true;
+}
+
+async function runAsk(question) {
+  const q = String(question || '').trim();
+  if (!q) return;
+  const input = $('ask-input');
+  const btn = $('ask-submit');
+  const status = $('ask-status');
+  const answerEl = $('ask-answer');
+  const sourcesEl = $('ask-sources');
+  input.value = q;
+  btn.disabled = true;
+  answerEl.hidden = true;
+  sourcesEl.hidden = true;
+  status.textContent = 'Searching your mail…';
+  try {
+    const result = await window.CmailAI.ask(q, {
+      onStatus: () => { status.textContent = 'Reading the matching conversations…'; },
+    });
+    answerEl.textContent = result.answer || '';
+    answerEl.hidden = false;
+    status.textContent = result.query ? 'Searched: ' + result.query : '';
+    sourcesEl.innerHTML = '';
+    if (result.sources && result.sources.length) {
+      const label = document.createElement('div');
+      label.className = 'cm-ask-sources-label';
+      label.textContent = 'Sources';
+      sourcesEl.appendChild(label);
+      for (const s of result.sources) {
+        const b = document.createElement('button');
+        b.type = 'button';
+        b.className = 'cm-ask-source';
+        const title = document.createElement('span');
+        title.className = 'cm-ask-source-title truncate';
+        title.textContent = s.subject;
+        const meta = document.createElement('span');
+        meta.className = 'cm-ask-source-meta truncate';
+        meta.textContent = '[' + s.n + '] ' + s.from + ' · ' + gmailDate(s.date);
+        b.appendChild(title);
+        b.appendChild(meta);
+        b.onclick = () => {
+          closeAsk();
+          returnToFeed = false;
+          openThread(s.threadId || s.id);
+        };
+        sourcesEl.appendChild(b);
+      }
+      sourcesEl.hidden = false;
+    }
+  } catch (e) {
+    status.textContent = 'Could not answer: ' + e.message;
+  } finally {
+    btn.disabled = false;
+  }
+}
+
 /* ---------------- keyboard shortcuts ---------------- */
 
 function isTyping(el) {
@@ -2002,10 +2380,18 @@ function handleKeydown(e) {
     if (!$('labels-modal').hidden) { $('labels-modal').hidden = true; return; }
     if (!$('update-modal').hidden) { $('update-modal').hidden = true; return; }
     if (!$('settings-modal').hidden) { $('settings-modal').hidden = true; return; }
+    if ($('ask-modal') && !$('ask-modal').hidden) { closeAsk(); return; }
     if (threadOpen()) { showList(); return; }
     return;
   }
   if (isTyping(e.target) || e.metaKey || e.ctrlKey || e.altKey) return;
+
+  // The reading feeds have their own cursor (j/k, open, reply, save, archive).
+  // A conversation is a separate surface, so its own shortcuts win while open.
+  if (!threadOpen() && window.CFeed && window.CFeed.isActive() &&
+      typeof window.CFeed.handleKey === 'function') {
+    if (window.CFeed.handleKey(e)) return;
+  }
 
   if (threadOpen()) {
     const g = openGroup();
@@ -2107,6 +2493,8 @@ function wire() {
   $('btn-read').onclick = () => { const g = openId(); if (g) toggleReadGroup(g); };
   $('btn-reply').onclick = () => { if (currentMessage) openCompose('reply', currentMessage); };
   $('btn-forward').onclick = () => { if (currentMessage) openCompose('forward', currentMessage); };
+  $('btn-later').onclick = () => saveCurrentFollowup('later');
+  $('btn-waiting').onclick = () => saveCurrentFollowup('waiting');
 
   $('btn-label').onclick = openLabelsModal;
   $('labels-close').onclick = () => { $('labels-modal').hidden = true; };
@@ -2142,6 +2530,13 @@ function wire() {
   };
   $('compose-body').addEventListener('input', () => {
     if ($('compose-body').value.trim()) $('compose-send-confirm').hidden = true;
+    if ($('compose-refine')) $('compose-refine').hidden = !$('compose-body').value.trim();
+  });
+  $('compose-ai-refresh').onclick = () => {
+    if (currentMessage) loadComposeSuggestions(currentMessage);
+  };
+  document.querySelectorAll('#compose-refine [data-refine]').forEach((b) => {
+    b.onclick = () => refineCompose(b.dataset.refine);
   });
 
   $('settings-close').onclick = () => { $('settings-modal').hidden = true; };
@@ -2165,12 +2560,33 @@ function wire() {
   };
   $('btn-disconnect').onclick = disconnect;
 
+  $('btn-ask').onclick = () => openAsk();
+  $('ask-close').onclick = closeAsk;
+  $('ask-form').addEventListener('submit', (e) => {
+    e.preventDefault();
+    runAsk($('ask-input').value);
+  });
+  $('ask-starters').addEventListener('click', (e) => {
+    const b = e.target.closest('[data-ask]');
+    if (b) runAsk(b.dataset.ask);
+  });
+  $('cm-toast-action').onclick = () => {
+    const fn = toastAction;
+    $('cm-toast').hidden = true;
+    toastAction = null;
+    if (fn) fn();
+  };
+
   const search = $('search-input');
   search.addEventListener('input', () => {
     $('btn-clear-search').hidden = !search.value;
   });
   search.addEventListener('keydown', (e) => {
     if (e.key === 'Enter') {
+      if (search.value.trim().endsWith('?')) {
+        openAsk(search.value.trim());
+        return;
+      }
       pageToken = null;
       pageHistory = [null];
       messages = [];
@@ -2198,6 +2614,15 @@ function wire() {
 }
 
 async function boot() {
+  // A background follow-up run must not open the UI or spend model calls.
+  if (window.chatoss.background && window.chatoss.background.isHeadlessRun) {
+    try {
+      if (await window.chatoss.background.isHeadlessRun()) {
+        if (window.CFeed && window.CFeed.startHeadless) await window.CFeed.startHeadless();
+        return;
+      }
+    } catch (e) { /* visible boot is the safe fallback */ }
+  }
   wire();
   hasRefresh = !!(await getRefreshToken());
   renderAccount();
